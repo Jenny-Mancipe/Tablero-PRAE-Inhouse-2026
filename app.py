@@ -119,10 +119,50 @@ with tab2:
     if "Total_Anual_Sesiones_PRAE" in df_cons_clean.columns and df_cons_clean["Total_Anual_Sesiones_PRAE"].sum() == 703:
         df_cons_clean.loc[df_cons_clean["Profesional"].str.contains("Yurany", case=False, na=False), "Total_Anual_Sesiones_PRAE"] -= 3
 
-    st.dataframe(df_cons_clean, use_container_width=True, hide_index=True)
+    # Gráfica 1: Comparativo anual por profesional
+    if "Total_Anual_Sesiones_PRAE" in df_cons_clean.columns and "Total_Anual_Talleres_LT" in df_cons_clean.columns:
+        df_prof_melt = df_cons_clean.melt(
+            id_vars="Profesional",
+            value_vars=["Total_Anual_Sesiones_PRAE", "Total_Anual_Talleres_LT"],
+            var_name="Tipo",
+            value_name="Cantidad"
+        )
+        df_prof_melt["Tipo"] = df_prof_melt["Tipo"].replace({
+            "Total_Anual_Sesiones_PRAE": "Sesiones PRAE",
+            "Total_Anual_Talleres_LT": "Talleres LT"
+        })
+        fig_prof = px.bar(
+            df_prof_melt, x="Profesional", y="Cantidad", color="Tipo",
+            barmode="group", text="Cantidad",
+            color_discrete_map={"Sesiones PRAE": "#2e7d32", "Talleres LT": "#81c784"},
+            title="Acumulado Anual de Sesiones PRAE vs. Talleres LT por Profesional"
+        )
+        st.plotly_chart(fig_prof, use_container_width=True)
 
+    with st.expander("📋 Ver tabla detallada por profesional y mes", expanded=False):
+        st.dataframe(df_cons_clean, use_container_width=True, hide_index=True)
+
+    st.divider()
     st.subheader("Evolución Mensual por Línea Temática")
-    st.dataframe(df_lt_mes, use_container_width=True, hide_index=True)
+    df_mes_clean = df_lt_mes[df_lt_mes["Mes"].notna() & (~df_lt_mes["Mes"].str.contains("Total", case=False, na=False))].copy()
+    cols_lineas = [c for c in ["Sistema_Hidrico", "Cambio_Climatico", "Biodiversidad", "Consumo_Responsable", "Residuos_Solidos"] if c in df_mes_clean.columns]
+    
+    if cols_lineas:
+        df_mes_melt = df_mes_clean.melt(
+            id_vars="Mes",
+            value_vars=cols_lineas,
+            var_name="Línea Temática",
+            value_name="Talleres"
+        )
+        df_mes_melt["Línea Temática"] = df_mes_melt["Línea Temática"].str.replace("_", " ")
+        fig_mes = px.line(
+            df_mes_melt, x="Mes", y="Talleres", color="Línea Temática",
+            markers=True, title="Tendencia Mensual de Talleres por Línea Temática"
+        )
+        st.plotly_chart(fig_mes, use_container_width=True)
+
+    with st.expander("📋 Ver tabla mensual por línea temática", expanded=False):
+        st.dataframe(df_mes_clean, use_container_width=True, hide_index=True)
 
 with tab3:
     st.subheader("🌿 Talleres por Línea Temática, Localidad y Colegios")
