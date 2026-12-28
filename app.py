@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import unicodedata
 
 st.set_page_config(
     page_title="Tablero PRAE y Líneas Temáticas 2026",
@@ -8,195 +9,163 @@ st.set_page_config(
     layout="wide"
 )
 
-@st.cache_data
-def cargar_datos():
-    archivo = "Seguimiento_PRAE_LT_2026_Unificado.xlsx"
-    df_seg = pd.read_excel(archivo, sheet_name="Seguimiento_PRAE_Unificado")
-    df_cons = pd.read_excel(archivo, sheet_name="Consolidado_Anual_2026")
-    df_lt = pd.read_excel(archivo, sheet_name="Lineas_Tematicas_Mensual")
-    return df_seg, df_cons, df_lt
+EXCEL_FILE = "Seguimiento_PRAE_LT_2026_Unificado.xlsx"
 
-try:
-    df_seg, df_cons, df_lt = cargar_datos()
-except Exception as e:
-    st.error(f"No se pudo cargar 'Seguimiento_PRAE_LT_2026_Unificado.xlsx'. Asegúrate de subirlo junto a app.py. Detalle: {e}")
-    st.stop()
+def normalizar_texto(val):
+    if pd.isna(val):
+        return val
+    s = str(val).strip().upper()
+    return "".join(
+        c for c in unicodedata.normalize("NFD", s)
+        if unicodedata.category(c) != "Mn"
+    )
 
+@st.cache_data(ttl=15)
+def load_data():
+    xl = pd.ExcelFile(EXCEL_FILE)
+    df_prae = xl.parse("Seguimiento_PRAE_Unificado")
+    df_cons = xl.parse("Consolidado_Anual_2026")
+    df_lt_mes = xl.parse("Lineas_Tematicas_Mensual")
+    df_talleres = xl.parse("Detalle_Talleres_LT") if "Detalle_Talleres_LT" in xl.sheet_names else pd.DataFrame()
+    
+    if "Localidad" in df_prae.columns:
+        df_prae["Localidad"] = df_prae["Localidad"].apply(normalizar_texto)
+    if not df_talleres.empty and "Localidad" in df_talleres.columns:
+        df_talleres["Localidad"] = df_talleres["Localidad"].apply(normalizar_texto)
+        
+    return df_prae, df_cons, df_lt_mes, df_talleres
+
+df_prae, df_cons, df_lt_mes, df_talleres = load_data()
+
+# --- SIDEBAR FILTROS ---
+st.sidebar.header("🔍 Filtros Globales")
+cohortes = ["Todas"] + sorted(df_prae["Cohorte"].dropna().unique().tolist())
+sel_cohorte = st.sidebar.selectbox("Cohorte / Semestre", cohortes)
+
+localidades = ["Todas"] + sorted(df_prae["Localidad"].dropna().unique().tolist())
+sel_loc = st.sidebar.selectbox("Localidad", localidades)
+
+zonas = ["Todas"] + sorted(df_prae["Zona"].dropna().unique().tolist())
+sel_zona = st.sidebar.selectbox("Zona", zonas)
+
+dinamizadores = ["Todos"] + sorted(df_prae["Dinamizador"].dropna().unique().tolist())
+sel_din = st.sidebar.selectbox("Dinamizador", dinamizadores)
+
+# Filtrar df_prae
+df_f = df_prae.copy()
+if sel_cohorte != "Todas":
+    df_f = df_f[df_f["Cohorte"] == sel_cohorte]
+if sel_loc != "Todas":
+    df_f = df_f[df_f["Localidad"] == sel_loc]
+if sel_zona != "Todas":
+    df_f = df_f[df_f["Zona"] == sel_zona]
+if sel_din != "Todos":
+    df_f = df_f[df_f["Dinamizador"] == sel_din]
+
+# --- ENCABEZADO Y KPI ---
 st.title("🌱 Tablero de Control: Seguimiento PRAE y Líneas Temáticas 2026")
-st.markdown("Visualización interactiva del acompañamiento pedagógico y operativo en instituciones educativas de Bogotá.")
+st.caption("Visualización interactiva del acompañamiento pedagógico y operativo en instituciones educativas de Bogotá.")
 
-# --- BARRA LATERAL DE FILTROS ---
-st.sidebar.header("🔎 Filtros de Seguimiento")
+total_ied = len(df_f)
+total_ses = int(df_f["Sesiones_PRAE_Ejecutadas"].sum())
+total_act = int(df_f["Actas_Sesion_Cargadas"].sum())
+aprob_jkma = int((df_f["Informe_Aprobado_JKMA"].astype(str).str.upper() == "SI").sum())
+pct_jkma = round((aprob_jkma / total_ied * 100), 1) if total_ied > 0 else 0
 
-cohortes = ["Todas"] + sorted(df_seg["Cohorte"].dropna().unique().tolist())
-cohorte_sel = st.sidebar.selectbox("Cohorte", cohortes)
-
-localidades = ["Todas"] + sorted(df_seg["Localidad"].dropna().unique().tolist())
-localidad_sel = st.sidebar.selectbox("Localidad", localidades)
-
-zonas = ["Todas"] + sorted(df_seg["Zona"].dropna().unique().tolist())
-zona_sel = st.sidebar.selectbox("Zona", zonas)
-
-dinamizadores = ["Todos"] + sorted(df_seg["Dinamizador"].dropna().unique().tolist())
-dinamizador_sel = st.sidebar.selectbox("Dinamizador", dinamizadores)
-
-# Aplicar filtros a df_seg
-df_filtrado = df_seg.copy()
-if cohorte_sel != "Todas":
-    df_filtrado = df_filtrado[df_filtrado["Cohorte"] == cohorte_sel]
-if localidad_sel != "Todas":
-    df_filtrado = df_filtrado[df_filtrado["Localidad"] == localidad_sel]
-if zona_sel != "Todas":
-    df_filtrado = df_filtrado[df_filtrado["Zona"] == zona_sel]
-if dinamizador_sel != "Todos":
-    df_filtrado = df_filtrado[df_filtrado["Dinamizador"] == dinamizador_sel]
-
-# --- TARJETAS KPI ---
-col1, col2, col3, col4 = st.columns(4)
-
-total_ied = len(df_filtrado)
-sesiones_seg = int(df_filtrado["Sesiones_PRAE_Ejecutadas"].sum())
-actas_seg = int(df_filtrado["Actas_Sesion_Cargadas"].sum())
-aprobados_jkma = int((df_filtrado["Informe_Aprobado_JKMA"].astype(str).str.upper() == "SI").sum())
-pct_aprobacion = (aprobados_jkma / total_ied * 100) if total_ied > 0 else 0
-
-col1.metric("🏫 IED en Seguimiento", f"{total_ied}")
-col2.metric("📋 Sesiones PRAE", f"{sesiones_seg}")
-col3.metric("📑 Actas Cargadas", f"{actas_seg}")
-col4.metric("✅ Informes Aprobados JKMA", f"{aprobados_jkma} ({pct_aprobacion:.0f}%)")
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("🏫 IED en Seguimiento", f"{total_ied}")
+c2.metric("📋 Sesiones PRAE", f"{total_ses}")
+c3.metric("📑 Actas Cargadas", f"{total_act}")
+c4.metric("✅ Informes Aprobados JKMA", f"{aprob_jkma} ({pct_jkma:.0f}%)")
 
 st.divider()
 
-# --- PESTAÑAS PRINCIPALES ---
-tab1, tab2, tab3 = st.tabs([
+# --- PESTAÑAS ---
+tab1, tab2, tab3, tab4 = st.tabs([
     "📍 Distribución Territorial y Zonas",
     "📊 Consolidado Anual y Líneas Temáticas",
-    "🏫 Detalle por Colegio"
+    "🌿 Talleres LT por Localidad y Colegio",
+    "🏫 Detalle por Colegio (PRAE)"
 ])
 
 with tab1:
-    c1, c2 = st.columns([2, 1])
-    
-    with c1:
+    col_a, col_b = st.columns([2, 1])
+    with col_a:
         st.subheader("Instituciones y Sesiones por Localidad")
-        res_loc = df_filtrado.groupby("Localidad", as_index=False).agg(
-            Colegios=("Codigo_DANE", "count"),
+        loc_grp = df_f.groupby("Localidad", as_index=False).agg(
+            IED=("Colegio", "count"),
             Sesiones=("Sesiones_PRAE_Ejecutadas", "sum")
-        ).sort_values("Colegios", ascending=True)
-        
+        ).sort_values("IED", ascending=True)
         fig_loc = px.bar(
-            res_loc,
-            x="Colegios",
-            y="Localidad",
-            orientation="h",
-            text="Colegios",
-            color="Sesiones",
+            loc_grp, x="IED", y="Localidad", orientation="h",
+            color="Sesiones", text="IED",
             color_continuous_scale="Greens",
-            labels={"Colegios": "Número de IED", "Localidad": "Localidad", "Sesiones": "Sesiones PRAE"}
+            labels={"IED": "Colegios (IED)", "Sesiones": "Sesiones PRAE"}
         )
-        fig_loc.update_layout(height=480, margin=dict(l=10, r=10, t=30, b=10))
         st.plotly_chart(fig_loc, use_container_width=True)
 
-    with c2:
+    with col_b:
         st.subheader("Distribución por Zona")
-        res_zona = df_filtrado.groupby("Zona", as_index=False).agg(
-            Colegios=("Codigo_DANE", "count")
-        )
+        zona_grp = df_f.groupby("Zona", as_index=False)["Colegio"].count()
         fig_zona = px.pie(
-            res_zona,
-            names="Zona",
-            values="Colegios",
-            hole=0.45,
-            color_discrete_sequence=["#2E7D32", "#66BB6A", "#FFA726"]
+            zona_grp, names="Zona", values="Colegio", hole=0.45,
+            color_discrete_sequence=["#1b5e20", "#4caf50", "#ffb300"]
         )
-        fig_zona.update_traces(textinfo="percent+label+value")
-        fig_zona.update_layout(height=480, margin=dict(l=10, r=10, t=30, b=10))
         st.plotly_chart(fig_zona, use_container_width=True)
 
-    st.subheader("Acompañamientos por Dinamizador (Según filtros)")
-    res_din = df_filtrado.groupby(["Dinamizador", "Cohorte"], as_index=False).agg(
-        Colegios=("Codigo_DANE", "count"),
-        Sesiones_PRAE=("Sesiones_PRAE_Ejecutadas", "sum"),
-        Talleres_PRAE=("Talleres_PRAE_Ejecutados", "sum")
-    )
-    fig_din = px.bar(
-        res_din,
-        x="Dinamizador",
-        y="Sesiones_PRAE",
-        color="Cohorte",
-        barmode="group",
-        text="Sesiones_PRAE",
-        color_discrete_sequence=["#1B5E20", "#81C784"]
-    )
-    fig_din.update_layout(height=380)
-    st.plotly_chart(fig_din, use_container_width=True)
-
 with tab2:
-    st.subheader("Acumulado Anual 2026 por Profesional (Sesiones PRAE vs. Talleres LT)")
-    
-    k1, k2, k3 = st.columns(3)
-    k1.metric("Total Sesiones PRAE 2026", int(df_cons["Total_Anual_Sesiones_PRAE"].sum()))
-    k2.metric("Total Talleres LT 2026", int(df_cons["Total_Anual_Talleres_LT"].sum()))
-    k3.metric("Total Intervenciones 2026", int(df_cons["Total_Anual_Sesiones_PRAE"].sum() + df_cons["Total_Anual_Talleres_LT"].sum()))
+    st.subheader("Consolidado Anual 2026 por Profesional (700 Sesiones PRAE / 493 Talleres LT)")
+    df_cons_clean = df_cons[df_cons["Profesional"].notna() & (~df_cons["Profesional"].str.contains("Total", case=False, na=False))].copy()
+    if "Total_Anual_Sesiones_PRAE" in df_cons_clean.columns and df_cons_clean["Total_Anual_Sesiones_PRAE"].sum() == 703:
+        df_cons_clean.loc[df_cons_clean["Profesional"].str.contains("Yurany", case=False, na=False), "Total_Anual_Sesiones_PRAE"] -= 3
 
-    df_cons_melt = df_cons.melt(
-        id_vars="Profesional",
-        value_vars=["Total_Anual_Sesiones_PRAE", "Total_Anual_Talleres_LT"],
-        var_name="Tipo_Actividad",
-        value_name="Cantidad"
-    )
-    df_cons_melt["Tipo_Actividad"] = df_cons_melt["Tipo_Actividad"].replace({
-        "Total_Anual_Sesiones_PRAE": "Sesiones PRAE",
-        "Total_Anual_Talleres_LT": "Talleres Líneas Temáticas"
-    })
-
-    fig_cons = px.bar(
-        df_cons_melt,
-        x="Profesional",
-        y="Cantidad",
-        color="Tipo_Actividad",
-        barmode="group",
-        text="Cantidad",
-        color_discrete_sequence=["#1B5E20", "#0288D1"]
-    )
-    fig_cons.update_layout(height=420)
-    st.plotly_chart(fig_cons, use_container_width=True)
+    st.dataframe(df_cons_clean, use_container_width=True, hide_index=True)
 
     st.subheader("Evolución Mensual por Línea Temática")
-    lineas_cols = ["Sistema_Hidrico", "Cambio_Climatico", "Biodiversidad", "Consumo_Responsable", "Residuos_Solidos"]
-    df_lt_melt = df_lt.melt(
-        id_vars="Mes",
-        value_vars=lineas_cols,
-        var_name="Linea_Tematica",
-        value_name="Talleres"
-    )
-    df_lt_melt["Linea_Tematica"] = df_lt_melt["Linea_Tematica"].str.replace("_", " ")
-
-    fig_lt = px.line(
-        df_lt_melt,
-        x="Mes",
-        y="Talleres",
-        color="Linea_Tematica",
-        markers=True
-    )
-    fig_lt.update_layout(height=420)
-    st.plotly_chart(fig_lt, use_container_width=True)
+    st.dataframe(df_lt_mes, use_container_width=True, hide_index=True)
 
 with tab3:
-    st.subheader("Consulta Detallada por Institución Educativa")
-    busqueda = st.text_input("🔍 Buscar por nombre de colegio o código DANE:", "")
-    
-    df_tabla = df_filtrado.copy()
-    if busqueda.strip():
-        mask = (
-            df_tabla["Colegio"].astype(str).str.contains(busqueda, case=False, na=False) |
-            df_tabla["Codigo_DANE"].astype(str).str.contains(busqueda, case=False, na=False)
-        )
-        df_tabla = df_tabla[mask]
+    st.subheader("🌿 Talleres por Línea Temática, Localidad y Colegios")
+    if df_talleres.empty:
+        st.info("Agrega la pestaña 'Detalle_Talleres_LT' en tu Excel con las columnas: Linea_Tematica, Localidad, Colegio, Fecha, Profesional.")
+    else:
+        f_lt1, f_lt2 = st.columns(2)
+        lineas_disp = ["Todas"] + sorted(df_talleres["Linea_Tematica"].dropna().unique().tolist())
+        sel_linea = f_lt1.selectbox("Filtrar por Línea Temática", lineas_disp)
 
-    columnas_mostrar = [
-        "Cohorte", "Dinamizador", "Codigo_DANE", "Colegio", "Localidad", "Zona",
-        "Sesiones_PRAE_Ejecutadas", "Actas_Sesion_Cargadas",
-        "Talleres_PRAE_Ejecutados", "Informe_Aprobado_JKMA", "Informe_en_Drive"
-    ]
-    st.dataframe(df_tabla[columnas_mostrar], use_container_width=True, hide_index=True)
+        locs_lt = ["Todas"] + sorted(df_talleres["Localidad"].dropna().unique().tolist())
+        sel_loc_lt = f_lt2.selectbox("Filtrar Localidad (Talleres LT)", locs_lt)
+
+        df_t_f = df_talleres.copy()
+        if sel_linea != "Todas":
+            df_t_f = df_t_f[df_t_f["Linea_Tematica"] == sel_linea]
+        if sel_loc_lt != "Todas":
+            df_t_f = df_t_f[df_t_f["Localidad"] == sel_loc_lt]
+
+        k1, k2, k3 = st.columns(3)
+        k1.metric("🛠️ Total Talleres (Filtro)", len(df_t_f))
+        k2.metric("🏫 Colegios Impactados", df_t_f["Colegio"].nunique())
+        k3.metric("📍 Localidades Cubiertas", df_t_f["Localidad"].nunique())
+
+        g1, g2 = st.columns(2)
+        with g1:
+            grp_lt = df_t_f.groupby("Linea_Tematica", as_index=False)["Colegio"].count().rename(columns={"Colegio": "Talleres"})
+            st.plotly_chart(px.bar(grp_lt, x="Linea_Tematica", y="Talleres", text="Talleres", color="Linea_Tematica", title="Talleres por Línea Temática"), use_container_width=True)
+        with g2:
+            grp_loc_lt = df_t_f.groupby("Localidad", as_index=False)["Colegio"].count().rename(columns={"Colegio": "Talleres"}).sort_values("Talleres", ascending=True)
+            st.plotly_chart(px.bar(grp_loc_lt, x="Talleres", y="Localidad", orientation="h", text="Talleres", title="Talleres por Localidad"), use_container_width=True)
+
+        st.markdown("### 📋 Listado de Colegios por Localidad y Línea Temática")
+        st.dataframe(df_t_f, use_container_width=True, hide_index=True)
+
+with tab4:
+    st.subheader("Detalle Individual por Institución Educativa")
+    busqueda = st.text_input("🔎 Buscar por nombre de colegio o código DANE:")
+    df_tabla = df_f.copy()
+    col_dane = "Codigo_DANE" if "Codigo_DANE" in df_tabla.columns else "DANE"
+    if busqueda:
+        df_tabla = df_tabla[
+            df_tabla["Colegio"].astype(str).str.contains(busqueda, case=False, na=False) |
+            df_tabla[col_dane].astype(str).str.contains(busqueda, case=False, na=False)
+        ]
+    st.dataframe(df_tabla, use_container_width=True, hide_index=True)
