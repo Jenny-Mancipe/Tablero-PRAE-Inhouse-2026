@@ -61,7 +61,7 @@ aprobados_jkma = int((df_filtrado["Informe_Aprobado_JKMA"].astype(str).str.upper
 pct_aprobacion = (aprobados_jkma / total_ied * 100) if total_ied > 0 else 0
 
 col1.metric("🏫 IED en Seguimiento", f"{total_ied}")
-col2.metric("📋 Sesiones PRAE (Filtro)", f"{sesiones_seg}")
+col2.metric("📋 Sesiones PRAE", f"{sesiones_seg}")
 col3.metric("📑 Actas Cargadas", f"{actas_seg}")
 col4.metric("✅ Informes Aprobados JKMA", f"{aprobados_jkma} ({pct_aprobacion:.0f}%)")
 
