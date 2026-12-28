@@ -9,7 +9,54 @@ st.set_page_config(
     layout="wide"
 )
 
+st.markdown("""
+<style>
+    .stApp {
+        background-color: #f4f7f5;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #133c29;
+    }
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3,
+    section[data-testid="stSidebar"] label,
+    section[data-testid="stSidebar"] .stMarkdown p {
+        color: #ffffff !important;
+    }
+    div[data-testid="stMetric"] {
+        background-color: #ffffff;
+        border-top: 5px solid #1b7a4c;
+        border-radius: 12px;
+        padding: 16px 20px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    }
+    div[data-testid="stMetricLabel"] p {
+        color: #4a5568 !important;
+        font-weight: 600 !important;
+        font-size: 0.95rem !important;
+    }
+    div[data-testid="stMetricValue"] div {
+        color: #133c29 !important;
+        font-weight: 800 !important;
+    }
+    button[data-baseweb="tab"] {
+        background-color: #e6efe9;
+        border-radius: 8px 8px 0 0;
+        padding: 10px 18px;
+        margin-right: 4px;
+        font-weight: 600;
+        color: #133c29;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        background-color: #1b7a4c !important;
+        color: #ffffff !important;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 EXCEL_FILE = "Seguimiento_PRAE_LT_2026_Unificado.xlsx"
+PALETA_VIBRANTE = ["#1b7a4c", "#0077b6", "#f59e0b", "#d94e4e", "#7b2cbf", "#00a896"]
 
 def normalizar_texto(val):
     if pd.isna(val):
@@ -27,17 +74,16 @@ def load_data():
     df_cons = xl.parse("Consolidado_Anual_2026")
     df_lt_mes = xl.parse("Lineas_Tematicas_Mensual")
     df_talleres = xl.parse("Detalle_Talleres_LT") if "Detalle_Talleres_LT" in xl.sheet_names else pd.DataFrame()
-    
+
     if "Localidad" in df_prae.columns:
         df_prae["Localidad"] = df_prae["Localidad"].apply(normalizar_texto)
     if not df_talleres.empty and "Localidad" in df_talleres.columns:
         df_talleres["Localidad"] = df_talleres["Localidad"].apply(normalizar_texto)
-        
+
     return df_prae, df_cons, df_lt_mes, df_talleres
 
 df_prae, df_cons, df_lt_mes, df_talleres = load_data()
 
-# --- SIDEBAR FILTROS ---
 st.sidebar.header("🔍 Filtros Globales")
 cohortes = ["Todas"] + sorted(df_prae["Cohorte"].dropna().unique().tolist())
 sel_cohorte = st.sidebar.selectbox("Cohorte / Semestre", cohortes)
@@ -51,7 +97,6 @@ sel_zona = st.sidebar.selectbox("Zona", zonas)
 dinamizadores = ["Todos"] + sorted(df_prae["Dinamizador"].dropna().unique().tolist())
 sel_din = st.sidebar.selectbox("Dinamizador", dinamizadores)
 
-# Filtrar df_prae
 df_f = df_prae.copy()
 if sel_cohorte != "Todas":
     df_f = df_f[df_f["Cohorte"] == sel_cohorte]
@@ -62,9 +107,12 @@ if sel_zona != "Todas":
 if sel_din != "Todos":
     df_f = df_f[df_f["Dinamizador"] == sel_din]
 
-# --- ENCABEZADO Y KPI ---
-st.title("🌱 Tablero de Control: Seguimiento PRAE y Líneas Temáticas 2026")
-st.caption("Visualización interactiva del acompañamiento pedagógico y operativo en instituciones educativas de Bogotá.")
+st.markdown("""
+<div style="background: linear-gradient(90deg, #133c29 0%, #1b7a4c 100%); padding: 22px 28px; border-radius: 14px; margin-bottom: 20px; color: white;">
+    <h1 style="margin: 0; font-size: 2rem; color: white;">🌱 Tablero de Control: Seguimiento PRAE y Líneas Temáticas 2026</h1>
+    <p style="margin: 6px 0 0 0; opacity: 0.9; font-size: 1rem;">Visualización interactiva del acompañamiento pedagógico y operativo en instituciones educativas de Bogotá.</p>
+</div>
+""", unsafe_allow_html=True)
 
 total_ied = len(df_f)
 total_ses = int(df_f["Sesiones_PRAE_Ejecutadas"].sum())
@@ -78,9 +126,8 @@ c2.metric("📋 Sesiones PRAE", f"{total_ses}")
 c3.metric("📑 Actas Cargadas", f"{total_act}")
 c4.metric("✅ Informes Aprobados JKMA", f"{aprob_jkma} ({pct_jkma:.0f}%)")
 
-st.divider()
+st.write("")
 
-# --- PESTAÑAS ---
 tab1, tab2, tab3, tab4 = st.tabs([
     "📍 Distribución Territorial y Zonas",
     "📊 Consolidado Anual y Líneas Temáticas",
@@ -99,18 +146,20 @@ with tab1:
         fig_loc = px.bar(
             loc_grp, x="IED", y="Localidad", orientation="h",
             color="Sesiones", text="IED",
-            color_continuous_scale="Greens",
+            color_continuous_scale=["#52b788", "#1b7a4c", "#081c15"],
             labels={"IED": "Colegios (IED)", "Sesiones": "Sesiones PRAE"}
         )
+        fig_loc.update_layout(plot_bgcolor="white", paper_bgcolor="white", height=520)
         st.plotly_chart(fig_loc, use_container_width=True)
 
     with col_b:
         st.subheader("Distribución por Zona")
         zona_grp = df_f.groupby("Zona", as_index=False)["Colegio"].count()
         fig_zona = px.pie(
-            zona_grp, names="Zona", values="Colegio", hole=0.45,
-            color_discrete_sequence=["#1b5e20", "#4caf50", "#ffb300"]
+            zona_grp, names="Zona", values="Colegio", hole=0.48,
+            color_discrete_sequence=["#1b7a4c", "#0077b6", "#f59e0b"]
         )
+        fig_zona.update_layout(plot_bgcolor="white", paper_bgcolor="white", height=520)
         st.plotly_chart(fig_zona, use_container_width=True)
 
 with tab2:
@@ -119,7 +168,6 @@ with tab2:
     if "Total_Anual_Sesiones_PRAE" in df_cons_clean.columns and df_cons_clean["Total_Anual_Sesiones_PRAE"].sum() == 703:
         df_cons_clean.loc[df_cons_clean["Profesional"].str.contains("Yurany", case=False, na=False), "Total_Anual_Sesiones_PRAE"] -= 3
 
-    # Gráfica 1: Comparativo anual por profesional
     if "Total_Anual_Sesiones_PRAE" in df_cons_clean.columns and "Total_Anual_Talleres_LT" in df_cons_clean.columns:
         df_prof_melt = df_cons_clean.melt(
             id_vars="Profesional",
@@ -134,9 +182,10 @@ with tab2:
         fig_prof = px.bar(
             df_prof_melt, x="Profesional", y="Cantidad", color="Tipo",
             barmode="group", text="Cantidad",
-            color_discrete_map={"Sesiones PRAE": "#2e7d32", "Talleres LT": "#81c784"},
+            color_discrete_map={"Sesiones PRAE": "#1b7a4c", "Talleres LT": "#f59e0b"},
             title="Acumulado Anual de Sesiones PRAE vs. Talleres LT por Profesional"
         )
+        fig_prof.update_layout(plot_bgcolor="white", paper_bgcolor="white")
         st.plotly_chart(fig_prof, use_container_width=True)
 
     with st.expander("📋 Ver tabla detallada por profesional y mes", expanded=False):
@@ -146,7 +195,7 @@ with tab2:
     st.subheader("Evolución Mensual por Línea Temática")
     df_mes_clean = df_lt_mes[df_lt_mes["Mes"].notna() & (~df_lt_mes["Mes"].str.contains("Total", case=False, na=False))].copy()
     cols_lineas = [c for c in ["Sistema_Hidrico", "Cambio_Climatico", "Biodiversidad", "Consumo_Responsable", "Residuos_Solidos"] if c in df_mes_clean.columns]
-    
+
     if cols_lineas:
         df_mes_melt = df_mes_clean.melt(
             id_vars="Mes",
@@ -157,8 +206,11 @@ with tab2:
         df_mes_melt["Línea Temática"] = df_mes_melt["Línea Temática"].str.replace("_", " ")
         fig_mes = px.line(
             df_mes_melt, x="Mes", y="Talleres", color="Línea Temática",
-            markers=True, title="Tendencia Mensual de Talleres por Línea Temática"
+            markers=True, color_discrete_sequence=PALETA_VIBRANTE,
+            title="Tendencia Mensual de Talleres por Línea Temática"
         )
+        fig_mes.update_traces(line=dict(width=3), marker=dict(size=8))
+        fig_mes.update_layout(plot_bgcolor="white", paper_bgcolor="white")
         st.plotly_chart(fig_mes, use_container_width=True)
 
     with st.expander("📋 Ver tabla mensual por línea temática", expanded=False):
@@ -190,10 +242,22 @@ with tab3:
         g1, g2 = st.columns(2)
         with g1:
             grp_lt = df_t_f.groupby("Linea_Tematica", as_index=False)["Colegio"].count().rename(columns={"Colegio": "Talleres"})
-            st.plotly_chart(px.bar(grp_lt, x="Linea_Tematica", y="Talleres", text="Talleres", color="Linea_Tematica", title="Talleres por Línea Temática"), use_container_width=True)
+            fig_lt = px.bar(
+                grp_lt, x="Linea_Tematica", y="Talleres", text="Talleres",
+                color="Linea_Tematica", color_discrete_sequence=PALETA_VIBRANTE,
+                title="Talleres por Línea Temática"
+            )
+            fig_lt.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False)
+            st.plotly_chart(fig_lt, use_container_width=True)
         with g2:
             grp_loc_lt = df_t_f.groupby("Localidad", as_index=False)["Colegio"].count().rename(columns={"Colegio": "Talleres"}).sort_values("Talleres", ascending=True)
-            st.plotly_chart(px.bar(grp_loc_lt, x="Talleres", y="Localidad", orientation="h", text="Talleres", title="Talleres por Localidad"), use_container_width=True)
+            fig_loc_lt = px.bar(
+                grp_loc_lt, x="Talleres", y="Localidad", orientation="h", text="Talleres",
+                color="Talleres", color_continuous_scale=["#0077b6", "#1b7a4c"],
+                title="Talleres por Localidad"
+            )
+            fig_loc_lt.update_layout(plot_bgcolor="white", paper_bgcolor="white")
+            st.plotly_chart(fig_loc_lt, use_container_width=True)
 
         st.markdown("### 📋 Listado de Colegios por Localidad y Línea Temática")
         st.dataframe(df_t_f, use_container_width=True, hide_index=True)
