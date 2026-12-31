@@ -162,6 +162,36 @@ with tab1:
         fig_zona.update_layout(plot_bgcolor="white", paper_bgcolor="white", height=520)
         st.plotly_chart(fig_zona, use_container_width=True)
 
+    st.divider()
+    st.subheader("👥 Participación por Sexo (Sesiones PRAE)")
+
+    col_doc_t1, col_est_t1 = st.columns(2)
+    with col_doc_t1:
+        df_doc_t1 = pd.DataFrame({
+            "Sexo": ["Hombres", "Mujeres"],
+            "Cantidad": [220, 459]
+        })
+        fig_doc_t1 = px.bar(
+            df_doc_t1, x="Sexo", y="Cantidad", color="Sexo",
+            text="Cantidad", color_discrete_sequence=["#0077b6", "#1b7a4c"],
+            title="Docentes (Total: 679)"
+        )
+        fig_doc_t1.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False)
+        st.plotly_chart(fig_doc_t1, use_container_width=True)
+
+    with col_est_t1:
+        df_est_t1 = pd.DataFrame({
+            "Sexo": ["Hombres", "Mujeres"],
+            "Cantidad": [1114, 1242]
+        })
+        fig_est_t1 = px.bar(
+            df_est_t1, x="Sexo", y="Cantidad", color="Sexo",
+            text="Cantidad", color_discrete_sequence=["#0077b6", "#1b7a4c"],
+            title="Estudiantes (Total: 2.356)"
+        )
+        fig_est_t1.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False)
+        st.plotly_chart(fig_est_t1, use_container_width=True)
+
 with tab2:
     st.subheader("Consolidado Anual 2026 por Profesional (700 Sesiones PRAE / 493 Talleres LT)")
     df_cons_clean = df_cons[df_cons["Profesional"].notna() & (~df_cons["Profesional"].str.contains("Total", case=False, na=False))].copy()
@@ -261,6 +291,36 @@ with tab3:
 
         st.markdown("### 📋 Listado de Colegios por Localidad y Línea Temática")
         st.dataframe(df_t_f, use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("👥 Participación por Sexo (Talleres LT)")
+
+    col_doc_t3, col_est_t3 = st.columns(2)
+    with col_doc_t3:
+        df_doc_t3 = pd.DataFrame({
+            "Sexo": ["Hombres", "Mujeres"],
+            "Cantidad": [118, 316]
+        })
+        fig_doc_t3 = px.bar(
+            df_doc_t3, x="Sexo", y="Cantidad", color="Sexo",
+            text="Cantidad", color_discrete_sequence=["#0077b6", "#f59e0b"],
+            title="Docentes (Total: 434)"
+        )
+        fig_doc_t3.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False)
+        st.plotly_chart(fig_doc_t3, use_container_width=True)
+
+    with col_est_t3:
+        df_est_t3 = pd.DataFrame({
+            "Sexo": ["Hombres", "Mujeres"],
+            "Cantidad": [4828, 5364]
+        })
+        fig_est_t3 = px.bar(
+            df_est_t3, x="Sexo", y="Cantidad", color="Sexo",
+            text="Cantidad", color_discrete_sequence=["#0077b6", "#f59e0b"],
+            title="Estudiantes (Total: 10.192)"
+        )
+        fig_est_t3.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False)
+        st.plotly_chart(fig_est_t3, use_container_width=True)
 
 with tab4:
     st.subheader("Detalle Individual por Institución Educativa")
